@@ -1,0 +1,87 @@
+name: CI — Lint, Tests, Web Build & Eval Gate
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+jobs:
+  python-lint-test-eval:
+    name: Python Lint, Pytest & Golden Eval Gate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install API and MCP server dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e "apps/api[dev]"
+          pip install -e "apps/mcp-server[dev]"
+
+      - name: Run Ruff linter across workspace
+        run: ruff check apps/api apps/mcp-server db/seed evals
+
+      - name: Run FastAPI & Hybrid RAG unit tests
+        run: pytest apps/api/tests -v
+
+      - name: Run Custom MCP server protocol & auth tests
+        run: pytest apps/mcp-server/tests -v
+
+      - name: Run Milestone 6 Golden Eval CI Regression Gate (56 cases)
+        run: python evals/run_evals.py --mode ci
+
+  web-typecheck-build:
+    name: Next.js Typecheck & Production Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: apps/web/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: TypeScript typecheck
+        run: npm run typecheck
+
+      - name: Production build
+        env:
+          NEXT_PUBLIC_API_URL: http://localhost:8000
+        run: npm run build
+
+  infra-validation:
+    name: Docker Compose & Workflow JSON Validation
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate docker-compose.yml
+        run: docker compose config --quiet
+
+      - name: Validate n8n workflow and golden eval dataset JSON
+        run: |
+          python3 -c "
+          import json
+          wf = json.load(open('n8n/workflows/refund_settlement.json', encoding='utf-8'))
+          assert len(wf['nodes']) >= 5, 'Unexpected n8n workflow node count'
+          ds = json.load(open('evals/golden_dataset.json', encoding='utf-8'))
+          assert len(ds['cases']) >= 50, 'Golden dataset must contain at least 50 cases'
+          print(f'Validated n8n workflow ({len(wf[\"nodes\"])} nodes) and {len(ds[\"cases\"])} golden cases.')
+          "

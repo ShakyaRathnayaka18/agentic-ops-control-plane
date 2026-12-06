@@ -1,0 +1,69 @@
+{
+  "embedding_model": "gemini-embedding-001",
+  "embedding_dimensions": 768,
+  "queries_count": 25,
+  "configurations": [
+    {
+      "name": "Vector-Only (pgvector 768d)",
+      "mode": "vector",
+      "reranker_used": "none",
+      "reranker_model": "none",
+      "total_queries": 25,
+      "recall_at_1": 100.0,
+      "recall_at_3": 100.0,
+      "recall_at_5": 100.0,
+      "mrr_at_5": 1.0,
+      "p50_latency_ms": 568.45,
+      "p95_latency_ms": 1198.27,
+      "misses_at_5": []
+    },
+    {
+      "name": "BM25-Only (Postgres tsvector)",
+      "mode": "bm25",
+      "reranker_used": "none",
+      "reranker_model": "none",
+      "total_queries": 25,
+      "recall_at_1": 96.0,
+      "recall_at_3": 100.0,
+      "recall_at_5": 100.0,
+      "mrr_at_5": 0.98,
+      "p50_latency_ms": 7.48,
+      "p95_latency_ms": 13.26,
+      "misses_at_5": []
+    },
+    {
+      "name": "Hybrid (Vector + BM25 RRF)",
+      "mode": "hybrid",
+      "reranker_used": "none",
+      "reranker_model": "none",
+      "total_queries": 25,
+      "recall_at_1": 100.0,
+      "recall_at_3": 100.0,
+      "recall_at_5": 100.0,
+      "mrr_at_5": 1.0,
+      "p50_latency_ms": 570.07,
+      "p95_latency_ms": 697.21,
+      "misses_at_5": []
+    },
+    {
+      "name": "Hybrid + Reranker",
+      "mode": "hybrid",
+      "reranker_used": "gemini_rerank",
+      "reranker_model": "gemini-3.5-flash-lite",
+      "total_queries": 25,
+      "recall_at_1": 100.0,
+      "recall_at_3": 100.0,
+      "recall_at_5": 100.0,
+      "mrr_at_5": 1.0,
+      "p50_latency_ms": 2141.88,
+      "p95_latency_ms": 2698.14,
+      "misses_at_5": []
+    }
+  ],
+  "rbac_zero_leakage_audit": {
+    "total_probe_runs": 27,
+    "leaks_detected": 0,
+    "zero_leakage_rate_pct": 100.0,
+    "leaks": []
+  }
+}

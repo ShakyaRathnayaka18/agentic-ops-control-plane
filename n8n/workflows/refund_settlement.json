@@ -1,0 +1,165 @@
+{
+  "name": "Agentic Ops — Refund Settlement & Audit Callback",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "refund-settlement",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "a1b2c3d4-1001-4000-8000-000000000001",
+      "name": "Webhook — Refund Settlement",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300],
+      "webhookId": "agentic-ops-refund-settlement"
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $input.first();\nconst headers = item.json.headers || {};\nconst body = item.json.body || item.json || {};\n\n// Header keys are lower-cased by n8n/Express\nconst providedSecret = headers['x-webhook-secret'] || '';\nlet expectedSecret = 'dev-n8n-webhook-secret-change-me';\ntry {\n  if (typeof $env !== 'undefined' && $env.N8N_WEBHOOK_SECRET) {\n    expectedSecret = $env.N8N_WEBHOOK_SECRET;\n  }\n} catch (_) {\n  // Fallback when N8N_BLOCK_ENV_ACCESS_IN_NODE=true\n}\n\nif (!providedSecret || providedSecret !== expectedSecret) {\n  return [{\n    json: {\n      valid: false,\n      status_code: 401,\n      error: 'UNAUTHORIZED_WEBHOOK_SECRET',\n      message: 'Missing or invalid X-Webhook-Secret header.'\n    }\n  }];\n}\n\nconst required = ['refund_request_id', 'tenant_slug', 'order_number', 'amount_cents', 'idempotency_key', 'approved_by_email'];\nconst missing = required.filter((k) => body[k] === undefined || body[k] === null || body[k] === '');\n\nif (missing.length > 0 || Number(body.amount_cents) <= 0) {\n  return [{\n    json: {\n      valid: false,\n      status_code: 400,\n      error: 'INVALID_REFUND_PAYLOAD',\n      message: `Invalid or missing required fields: ${missing.join(', ')}`\n    }\n  }];\n}\n\nreturn [{\n  json: {\n    valid: true,\n    status_code: 200,\n    payload: body\n  }\n}];"
+      },
+      "id": "a1b2c3d4-1002-4000-8000-000000000002",
+      "name": "Validate Secret & Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [480, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-valid-refund",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a1b2c3d4-1003-4000-8000-000000000003",
+      "name": "Is Valid Request?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [720, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const p = $input.first().json.payload;\nconst amountCents = Number(p.amount_cents);\nconst amountUsd = Number((amountCents / 100).toFixed(2));\nconst isHighValue = amountCents > 50000;\nconst slugPrefix = String(p.tenant_slug || 'ops').replace(/[^a-z0-9]/gi, '').slice(0, 8).toLowerCase();\nconst orderClean = String(p.order_number || 'ord').replace(/[^a-z0-9]/gi, '').toLowerCase();\nconst idempClean = String(p.idempotency_key || 'idemp').replace(/[^a-z0-9]/gi, '').slice(0, 8).toLowerCase();\n\nconst executionId = (typeof $execution !== 'undefined' && $execution.id)\n  ? `n8n-exec-${$execution.id}`\n  : `n8n-exec-${Date.now()}`;\n\nconst payoutReference = `re_${slugPrefix}_${orderClean}_${idempClean}`;\nconst settlementChannel = isHighValue ? 'finance_wire_ach_reversal' : 'card_gateway_refund';\nconst settlementEta = isHighValue ? '5-7 business days' : '2 business days';\nconst settledAt = new Date().toISOString();\n\nreturn [{\n  json: {\n    status: 'settled',\n    execution_id: executionId,\n    payout_reference: payoutReference,\n    refund_request_id: p.refund_request_id,\n    tenant_slug: p.tenant_slug,\n    order_number: p.order_number,\n    payment_intent_id: p.payment_intent_id || null,\n    amount_cents: amountCents,\n    amount_usd: amountUsd,\n    currency: p.currency || 'USD',\n    policy_code: p.policy_code || null,\n    settlement_channel: settlementChannel,\n    settlement_eta: settlementEta,\n    approved_by_email: p.approved_by_email,\n    triggered_by_email: p.triggered_by_email || null,\n    idempotency_key: p.idempotency_key,\n    settled_at: settledAt,\n    manager_alert: {\n      notified: true,\n      channel: isHighValue ? '#finance-high-value-refunds' : '#support-refund-audit',\n      summary: `Settled $${amountUsd.toFixed(2)} ${p.currency || 'USD'} refund for ${p.order_number} (approved by ${p.approved_by_email}, ref ${payoutReference})`\n    }\n  }\n}];"
+      },
+      "id": "a1b2c3d4-1004-4000-8000-000000000004",
+      "name": "Simulate Gateway Payout & Audit",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [980, 220]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "a1b2c3d4-1005-4000-8000-000000000005",
+      "name": "Respond 200 Settled",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1240, 220]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: 'rejected', error: $json.error, message: $json.message }) }}",
+        "options": {
+          "responseCode": "={{ $json.status_code }}"
+        }
+      },
+      "id": "a1b2c3d4-1006-4000-8000-000000000006",
+      "name": "Respond 4xx Rejected",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [980, 420]
+    }
+  ],
+  "connections": {
+    "Webhook — Refund Settlement": {
+      "main": [
+        [
+          {
+            "node": "Validate Secret & Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Secret & Payload": {
+      "main": [
+        [
+          {
+            "node": "Is Valid Request?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Valid Request?": {
+      "main": [
+        [
+          {
+            "node": "Simulate Gateway Payout & Audit",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond 4xx Rejected",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simulate Gateway Payout & Audit": {
+      "main": [
+        [
+          {
+            "node": "Respond 200 Settled",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "agentic-ops-refund-settlement-v1",
+  "meta": {
+    "instanceId": "agentic-ops-control-plane"
+  },
+  "tags": [
+    {
+      "name": "agentic-ops"
+    },
+    {
+      "name": "refund-settlement"
+    }
+  ]
+}

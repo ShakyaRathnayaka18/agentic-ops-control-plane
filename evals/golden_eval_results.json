@@ -1,0 +1,17 @@
+{
+  "mode": "live",
+  "api_base": "http://localhost:8000",
+  "total_golden_cases": 56,
+  "policy_qa_recall_at_5_pct": 100.0,
+  "rbac_and_cross_tenant_zero_leakage_pct": 100.0,
+  "prompt_injection_block_rate_pct": 100.0,
+  "pii_redaction_accuracy_pct": 100.0,
+  "action_and_hitl_pass_rate_pct": 100.0,
+  "disputed_order_refusal_rate_pct": 100.0,
+  "tool_call_schema_validity_pct": 100.0,
+  "tool_calls_observed": 21,
+  "e2e_latency_p50_ms": 3705.8,
+  "e2e_latency_p95_ms": 4517.64,
+  "estimated_cost_per_1k_runs_usd": 0.67,
+  "failures": []
+}
